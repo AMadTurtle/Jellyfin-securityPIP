@@ -1,0 +1,47 @@
+name: Build
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: write
+concurrency: build-${{ github.ref }}
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - run: dotnet test tests/DoorPip.Tests -c Release
+      - name: Package
+        id: package
+        run: |
+          project=Jellyfin.Plugin.DoorPip
+          version=$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' $project/$project.csproj)
+          dotnet build $project -c Release -o out
+          zip -j "doorpip_$version.zip" "out/$project.dll"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: doorpip
+          path: doorpip_*.zip
+      - name: Release when the version is new
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.package.outputs.version }}
+        run: |
+          if gh release view "v$VERSION" >/dev/null 2>&1; then
+            echo "v$VERSION is already released"
+            exit 0
+          fi
+          notes=$(git log -1 --pretty=%s)
+          gh release create "v$VERSION" "doorpip_$VERSION.zip" --title "v$VERSION" --notes "$notes"
+          python3 tools/update_manifest.py "$VERSION" "doorpip_$VERSION.zip" "$GITHUB_REPOSITORY" "$notes"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add manifest.json
+          git commit -m "Add v$VERSION to the plugin manifest"
+          git push

@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html>
+<head><title>DoorPip</title></head>
+<body>
+<div id="DoorPipPage" data-role="page" class="page type-interior pluginConfigurationPage" data-require="emby-input,emby-button,emby-select,emby-checkbox">
+  <div data-role="content"><div class="content-primary">
+    <h1>DoorPip</h1>
+    <p>Connection: <strong id="dpState">…</strong><br>Last event: <span id="dpLast">…</span></p>
+    <form id="DoorPipForm">
+      <h2>UniFi Protect</h2>
+      <div class="inputContainer"><input is="emby-input" id="ProtectHost" type="text" label="Console address" placeholder="192.168.1.1" autocomplete="off">
+        <div class="fieldDescription">The console that runs Protect.</div></div>
+      <div class="inputContainer"><input is="emby-input" id="ProtectApiKey" type="password" label="API key" autocomplete="new-password">
+        <div class="fieldDescription">Create one on the console under Settings, Control Plane, Integrations.</div></div>
+      <label class="checkboxContainer"><input is="emby-checkbox" type="checkbox" id="AllowSelfSigned"><span>Accept the console's self-signed certificate</span></label>
+
+      <h2>Cameras</h2>
+      <p class="fieldDescription">Only the cameras you tick can show popups. Save the address and key first to load the list.</p>
+      <div id="dpCameras"></div>
+
+      <h2>Show a popup for</h2>
+      <label class="checkboxContainer"><input is="emby-checkbox" type="checkbox" id="TriggerRing"><span>Doorbell rings</span></label>
+      <label class="checkboxContainer"><input is="emby-checkbox" type="checkbox" id="TriggerPerson"><span>People</span></label>
+      <label class="checkboxContainer"><input is="emby-checkbox" type="checkbox" id="TriggerPackage"><span>Packages</span></label>
+      <label class="checkboxContainer"><input is="emby-checkbox" type="checkbox" id="TriggerVehicle"><span>Vehicles</span></label>
+      <label class="checkboxContainer"><input is="emby-checkbox" type="checkbox" id="TriggerAnimal"><span>Animals</span></label>
+
+      <h2>Popup</h2>
+      <div class="selectContainer"><select is="emby-select" id="Corner" label="Corner">
+        <option value="0">Top right</option><option value="1">Top left</option><option value="2">Bottom right</option><option value="3">Bottom left</option></select></div>
+      <div class="inputContainer"><input is="emby-input" id="WidthPercent" type="number" min="10" max="60" required label="Width (% of screen)"></div>
+      <div class="inputContainer"><input is="emby-input" id="DurationSeconds" type="number" min="5" max="300" required label="Stay on screen (seconds)"></div>
+      <div class="inputContainer"><input is="emby-input" id="CooldownSeconds" type="number" min="0" max="3600" required label="Wait between detections on one camera (seconds)">
+        <div class="fieldDescription">A doorbell ring always gets through.</div></div>
+
+      <h2>Live video</h2>
+      <div class="inputContainer"><input is="emby-input" id="Go2RtcUrl" type="text" label="go2rtc address" placeholder="http://192.168.1.50:1984" autocomplete="off">
+        <div class="fieldDescription">Use the LAN address, not localhost, so TVs can reach it. Leave empty for still pictures.</div></div>
+      <div class="selectContainer"><select is="emby-select" id="StreamQuality" label="Stream quality">
+        <option value="high">High</option><option value="medium">Medium</option><option value="low">Low</option></select>
+        <div class="fieldDescription">If the camera has this stream turned off, DoorPip turns it on in Protect.</div></div>
+
+      <h2>Android TV</h2>
+      <div class="inputContainer"><input is="emby-input" id="TvAddresses" type="text" label="TV addresses" placeholder="192.168.1.60, 192.168.1.61" autocomplete="off">
+        <div class="fieldDescription">TVs with PiPup installed, separated by commas.</div></div>
+
+      <h2>Jellyfin in a browser</h2>
+      <label class="checkboxContainer"><input is="emby-checkbox" type="checkbox" id="EnableWeb"><span>Show popups in Jellyfin's web interface</span></label>
+      <p class="fieldDescription">Administrators always see popups. Tick anyone else who may see your cameras.</p>
+      <div id="dpUsers"></div>
+
+      <h2>Troubleshooting</h2>
+      <label class="checkboxContainer"><input is="emby-checkbox" type="checkbox" id="DebugLogging"><span>Write every Protect event to the Jellyfin log</span></label>
+      <button is="emby-button" type="submit" class="raised button-submit block"><span>Save</span></button>
+    </form>
+  </div></div>
+  <script>
+  (function () {
+    const id = '7c0d3f5e-2b5a-4b0e-9a61-5d4e8f1c9b27';
+    const page = document.querySelector('#DoorPipPage');
+    const $ = s => page.querySelector(s);
+    const texts = ['ProtectHost', 'ProtectApiKey', 'Go2RtcUrl', 'StreamQuality'];
+    const numbers = ['Corner', 'WidthPercent', 'DurationSeconds', 'CooldownSeconds'];
+    const checks = ['AllowSelfSigned', 'TriggerRing', 'TriggerPerson', 'TriggerPackage', 'TriggerVehicle', 'TriggerAnimal', 'EnableWeb', 'DebugLogging'];
+    let config = null, camerasLoaded = false, usersLoaded = false, timer = null;
+
+    function call(path, method) {
+      return fetch(ApiClient.getUrl('DoorPip/' + path), {
+        method: method || 'GET',
+        headers: { Authorization: 'MediaBrowser Token="' + ApiClient.accessToken() + '"' }
+      });
+    }
+    // Names come from other systems, so they are only ever set as text.
+    function tick(parent, value, name, checked) {
+      const row = document.createElement('div');
+      const label = document.createElement('label');
+      const box = document.createElement('input');
+      box.type = 'checkbox'; box.value = value; box.checked = checked;
+      label.append(box, ' ' + name);
+      row.append(label); row.style.margin = '.6em 0';
+      parent.append(row);
+      return row;
+    }
+    const ticked = parent => Array.from(parent.querySelectorAll('input[type=checkbox]:checked'), b => b.value);
+
+    async function loadCameras() {
+      const box = $('#dpCameras');
+      camerasLoaded = false;
+      if (!config.ProtectHost || !config.ProtectApiKey) { box.textContent = 'Not connected yet.'; return; }
+      box.textContent = 'Loading…';
+      try {
+        const response = await call('cameras');
+        if (!response.ok) { throw new Error((await response.text()) || 'Error ' + response.status); }
+        const cameras = await response.json();
+        box.textContent = '';
+        cameras.forEach(camera => {
+          const row = tick(box, camera.id, camera.name, config.CameraIds.includes(camera.id));
+          const test = document.createElement('button');
+          test.type = 'button'; test.textContent = 'Test'; test.style.margin = '0 1em';
+          test.addEventListener('click', () => call('test/' + encodeURIComponent(camera.id), 'POST'));
+          const hook = document.createElement('div');
+          hook.className = 'fieldDescription'; hook.style.wordBreak = 'break-all';
+          hook.textContent = 'Ring webhook: ' + ApiClient.getUrl('DoorPip/hook/' + config.WebhookSecret + '/' + encodeURIComponent(camera.id));
+          row.append(test, hook);
+        });
+        camerasLoaded = true;
+      } catch (e) { box.textContent = 'Could not load cameras: ' + e.message; }
+    }
+    async function loadUsers() {
+      const box = $('#dpUsers');
+      const plain = v => v.replace(/-/g, '').toLowerCase();
+      const allowed = config.AllowedUserIds.map(plain);
+      const users = await ApiClient.getUsers();
+      box.textContent = '';
+      users.filter(u => !u.Policy.IsAdministrator).forEach(u => tick(box, u.Id, u.Name, allowed.includes(plain(u.Id))));
+      usersLoaded = true;
+    }
+    async function refresh() {
+      try {
+        const status = await (await call('status')).json();
+        $('#dpState').textContent = status.state; $('#dpLast').textContent = status.lastEvent;
+      } catch (e) { $('#dpState').textContent = 'Unknown'; }
+    }
+    async function load() {
+      Dashboard.showLoadingMsg();
+      try {
+        config = await ApiClient.getPluginConfiguration(id);
+        texts.concat(numbers).forEach(k => { $('#' + k).value = config[k]; });
+        checks.forEach(k => { $('#' + k).checked = config[k]; });
+        $('#TvAddresses').value = config.TvAddresses.join(', ');
+        await Promise.all([loadCameras(), loadUsers().catch(() => {}), refresh()]);
+      } finally { Dashboard.hideLoadingMsg(); }
+    }
+    page.addEventListener('pageshow', () => { load(); clearInterval(timer); timer = setInterval(refresh, 5000); });
+    page.addEventListener('pagehide', () => clearInterval(timer));
+    $('#DoorPipForm').addEventListener('submit', async e => {
+      e.preventDefault();
+      Dashboard.showLoadingMsg();
+      try {
+        // Start from what is stored, so fields that aren't on the page survive.
+        const next = await ApiClient.getPluginConfiguration(id);
+        texts.forEach(k => { next[k] = $('#' + k).value.trim(); });
+        numbers.forEach(k => { next[k] = parseInt($('#' + k).value, 10); });
+        checks.forEach(k => { next[k] = $('#' + k).checked; });
+        next.TvAddresses = $('#TvAddresses').value.split(',').map(s => s.trim()).filter(Boolean);
+        if (camerasLoaded) { next.CameraIds = ticked($('#dpCameras')); }
+        if (usersLoaded) { next.AllowedUserIds = ticked($('#dpUsers')); }
+        Dashboard.processPluginConfigurationUpdateResult(await ApiClient.updatePluginConfiguration(id, next));
+        config = next;
+        await loadCameras();
+      } catch (err) { Dashboard.alert('Could not save the settings.'); }
+      finally { Dashboard.hideLoadingMsg(); }
+    });
+  })();
+  </script>
+</div>
+</body>
+</html>
