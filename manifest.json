@@ -1,1 +1,20 @@
-[]
+[
+  {
+    "guid": "7c0d3f5e-2b5a-4b0e-9a61-5d4e8f1c9b27",
+    "name": "DoorPip",
+    "overview": "UniFi Protect doorbell and camera popups",
+    "description": "Shows a UniFi Protect camera in the corner of the screen when someone is at the door.",
+    "owner": "AMadTurtle",
+    "category": "General",
+    "versions": [
+      {
+        "version": "0.1.0.0",
+        "changelog": "DoorPip 0.1: UniFi Protect camera popups for Android TV and Jellyfin web",
+        "targetAbi": "12.0.0.0",
+        "sourceUrl": "https://github.com/AMadTurtle/Jellyfin-securityPIP/releases/download/v0.1.0.0/doorpip_0.1.0.0.zip",
+        "checksum": "53837ef072b7a8e53d9c0c501eafe33a",
+        "timestamp": "2026-12-16T13:24:43Z"
+      }
+    ]
+  }
+]
