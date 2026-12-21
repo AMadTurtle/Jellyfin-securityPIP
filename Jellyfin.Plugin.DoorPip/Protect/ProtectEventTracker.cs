@@ -90,7 +90,7 @@ public sealed class ProtectEventTracker
     {
         "person" or "face" => TriggerKind.Person,
         "package" => TriggerKind.Package,
-        "vehicle" or "licensePlate" => TriggerKind.Vehicle,
+        "vehicle" or "licensePlate" or "license_plate" => TriggerKind.Vehicle,
         "animal" => TriggerKind.Animal,
         _ => null
     };

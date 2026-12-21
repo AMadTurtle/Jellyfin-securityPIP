@@ -4,6 +4,10 @@
     if (window.__doorPip) { return; }
     window.__doorPip = true;
 
+    // A full-screen <video> (or similar) can't hold the popup. A popover is drawn in the browser's top layer, above it.
+    const canPopover = typeof HTMLElement.prototype.showPopover === 'function';
+    const cannotHold = /^(VIDEO|AUDIO|IMG|IFRAME|CANVAS|OBJECT|EMBED)$/;
+
     let lastId = '';
     let popup = null;
 
@@ -27,10 +31,14 @@
             this.closed = false;
             this.cameraId = alert.cameraId;
             this.host = document.createElement('div');
+            // Inline styles override the browser's own popover look (centred, bordered, with a background).
+            Object.assign(this.host.style, {
+                position: 'fixed', zIndex: '2147483000', pointerEvents: 'none', margin: '0', padding: '0',
+                border: '0', background: 'transparent', overflow: 'visible', height: 'auto', maxWidth: 'none', maxHeight: 'none'
+            });
             // A shadow root keeps Jellyfin's styles out, and keeps its player from finding our <video>.
             const root = this.host.attachShadow({ mode: 'open' });
             root.innerHTML = `<style>
-                :host { position: fixed; z-index: 2147483000; pointer-events: none; }
                 .box { pointer-events: auto; overflow: hidden; border-radius: 12px; background: #000; color: #fff;
                        box-shadow: 0 8px 32px rgba(0,0,0,.6); font: 500 15px/1.3 system-ui, sans-serif; animation: in .25s ease-out; }
                 .view { position: relative; aspect-ratio: 16/9; }
@@ -52,24 +60,50 @@
             this.title = root.querySelector('.title');
             this.camera = root.querySelector('.camera');
             root.querySelector('button').addEventListener('click', () => this.close());
-            this.attach = () => (document.fullscreenElement || document.body).appendChild(this.host);
+            this.attach = () => {
+                const full = document.fullscreenElement;
+                const overVideo = canPopover && full && cannotHold.test(full.tagName);
+                const popped = canPopover && this.host.matches(':popover-open');
+                if (popped) { this.host.hidePopover(); }
+                if (overVideo) {
+                    // Showing it again puts it above the element that has just gone full screen.
+                    // There the browser sends clicks to the video, so the popup closes itself on time instead.
+                    this.host.popover = 'manual';
+                    this.moveTo(document.body);
+                    this.host.showPopover();
+                } else {
+                    // Inside the full-screen element it is drawn on top and its close button works.
+                    this.host.removeAttribute('popover');
+                    this.moveTo(full || document.body);
+                }
+            };
             document.addEventListener('fullscreenchange', this.attach);
-            this.attach();
             this.update(alert);
+            this.attach();
             this.pictures();
             if (alert.live) { this.live().catch(() => this.stopVideo()); }
+        }
+
+        moveTo(parent) {
+            if (this.host.parentNode === parent) { return; }
+            parent.appendChild(this.host);
+            // Moving a <video> pauses it, so live video is started again.
+            if (this.video.srcObject) { this.video.play().catch(() => {}); }
         }
 
         update(alert) {
             this.id = alert.id;
             this.title.textContent = alert.title;
             this.camera.textContent = alert.cameraName;
+            const top = alert.corner < 2;
+            const right = alert.corner % 2 === 0;
             const style = this.host.style;
             style.width = 'max(220px, ' + alert.widthPercent + 'vw)';
-            style.top = alert.corner < 2 ? '3vh' : '';
-            style.bottom = alert.corner < 2 ? '' : '12vh';
-            style.right = alert.corner % 2 === 0 ? '2vw' : '';
-            style.left = alert.corner % 2 === 0 ? '' : '2vw';
+            // Every side is set, because a popover would otherwise fill the screen.
+            style.top = top ? '3vh' : 'auto';
+            style.bottom = top ? 'auto' : '12vh';
+            style.right = right ? '2vw' : 'auto';
+            style.left = right ? 'auto' : '2vw';
             clearTimeout(this.timer);
             this.timer = setTimeout(() => this.close(), alert.secondsLeft * 1000);
         }

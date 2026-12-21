@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
@@ -25,39 +26,70 @@ public sealed record Alert(string Id, string CameraId, string CameraName, Trigge
 public sealed class AlertService : IDisposable
 {
     private static readonly TimeSpan SnapshotAge = TimeSpan.FromMilliseconds(800);
+    private static readonly TimeSpan NamesMaxAge = TimeSpan.FromMinutes(10);
+    private static readonly TimeSpan NamesRetry = TimeSpan.FromSeconds(30);
+    private static readonly TimeSpan NameWait = TimeSpan.FromSeconds(2);
     private readonly ProtectClient _protect;
     private readonly TvPopupSender _tv;
+    private readonly ProtectEventStatus _status;
     private readonly ILogger<AlertService> _logger;
     private readonly CooldownGate _cooldown = new();
     private readonly SemaphoreSlim _snapshotLock = new(1, 1);
     private readonly object _lock = new();
-    private IReadOnlyDictionary<string, string> _names = new Dictionary<string, string>();
+    private volatile IReadOnlyDictionary<string, string> _names = new Dictionary<string, string>();
+    private DateTimeOffset _namesLoaded = DateTimeOffset.MinValue;
+    private DateTimeOffset _namesTried = DateTimeOffset.MinValue;
+    private Task _namesRefresh = Task.CompletedTask;
     private TaskCompletionSource _changed = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private Alert? _current;
     private (string Camera, DateTimeOffset Taken, byte[] Data)? _snapshot;
 
-    public AlertService(ProtectClient protect, TvPopupSender tv, ILogger<AlertService> logger)
+    public AlertService(ProtectClient protect, TvPopupSender tv, ProtectEventStatus status, ILogger<AlertService> logger)
     {
         _protect = protect;
         _tv = tv;
+        _status = status;
         _logger = logger;
     }
 
-    /// <summary>Raises a popup if the camera, trigger and cooldown allow it.</summary>
-    public void Raise(string cameraId, TriggerKind kind)
+    /// <summary>Raises a popup if the camera, trigger and cooldown allow it, and records the outcome.</summary>
+    /// <returns>Why no popup was shown, or null if one was.</returns>
+    public string? Raise(string cameraId, TriggerKind kind)
     {
         var config = Plugin.Config;
-        if (!config.CameraIds.Contains(cameraId, StringComparer.Ordinal) || !IsEnabled(config, kind))
+        string? reason = null;
+        if (!config.CameraIds.Contains(cameraId, StringComparer.Ordinal))
         {
-            return;
+            reason = "this camera isn't ticked in DoorPip's settings";
+        }
+        else if (!IsEnabled(config, kind))
+        {
+            reason = Describe(kind) + " popups are turned off";
+        }
+        else if (!_cooldown.TryPass(cameraId, kind, TimeSpan.FromSeconds(config.CooldownSeconds), DateTimeOffset.UtcNow))
+        {
+            reason = "the camera's cooldown hasn't ended";
         }
 
-        if (!_cooldown.TryPass(cameraId, kind, TimeSpan.FromSeconds(config.CooldownSeconds), DateTimeOffset.UtcNow))
+        var name = _names.TryGetValue(cameraId, out var known) ? known : cameraId;
+        _status.LastEvent = Describe(kind) + " on " + name + " at "
+            + DateTime.Now.ToString("g", CultureInfo.CurrentCulture)
+            + (reason is null ? ": shown" : ": not shown, " + reason);
+
+        if (reason is null)
         {
-            return;
+            Show(cameraId, kind);
+        }
+        else if (config.DebugLogging)
+        {
+            _logger.LogInformation("[DoorPip] {Event} on {Camera} not shown: {Reason}", Describe(kind), name, reason);
+        }
+        else
+        {
+            _logger.LogDebug("[DoorPip] {Event} on {Camera} not shown: {Reason}", Describe(kind), name, reason);
         }
 
-        Show(cameraId, kind);
+        return reason;
     }
 
     /// <summary>Shows a popup now, skipping filters. Used by the test button.</summary>
@@ -125,7 +157,40 @@ public sealed class AlertService : IDisposable
         }
     }
 
+    /// <summary>Replaces the camera names, for example when the settings page lists the cameras.</summary>
+    public void UpdateNames(IEnumerable<CameraInfo> cameras)
+    {
+        var names = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var camera in cameras)
+        {
+            names[camera.Id] = camera.Name;
+        }
+
+        lock (_lock)
+        {
+            _names = names;
+            _namesLoaded = DateTimeOffset.UtcNow;
+        }
+    }
+
+    /// <summary>Reloads the camera names, unless that is already under way.</summary>
+    public Task RefreshNamesAsync()
+    {
+        lock (_lock)
+        {
+            if (_namesRefresh.IsCompleted)
+            {
+                _namesTried = DateTimeOffset.UtcNow;
+                _namesRefresh = Task.Run(LoadNamesAsync);
+            }
+
+            return _namesRefresh;
+        }
+    }
+
     public void Dispose() => _snapshotLock.Dispose();
+
+    private static string Describe(TriggerKind kind) => kind == TriggerKind.Ring ? "Doorbell ring" : kind.ToString();
 
     private static bool IsEnabled(PluginConfiguration config, TriggerKind kind) => kind switch
     {
@@ -143,6 +208,49 @@ public sealed class AlertService : IDisposable
         {
             return _current is not null && _current.Expires > DateTimeOffset.UtcNow ? _current : null;
         }
+    }
+
+    private async Task LoadNamesAsync()
+    {
+        try
+        {
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+            UpdateNames(await _protect.GetCamerasAsync(timeout.Token).ConfigureAwait(false));
+        }
+        catch (Exception ex)
+        {
+            _logger.LogDebug(ex, "[DoorPip] Could not read camera names");
+        }
+    }
+
+    private async Task<string> GetNameAsync(string cameraId)
+    {
+        bool known;
+        bool due;
+        Task pending;
+        lock (_lock)
+        {
+            var now = DateTimeOffset.UtcNow;
+            known = _names.ContainsKey(cameraId);
+            due = now - _namesTried > NamesRetry && (!known || now - _namesLoaded > NamesMaxAge);
+            pending = _namesRefresh;
+        }
+
+        var refresh = due ? RefreshNamesAsync() : pending;
+        if (!known && !refresh.IsCompleted)
+        {
+            // A new camera waits briefly for its name. A known one keeps its old name until the reload is done.
+            try
+            {
+                await refresh.WaitAsync(NameWait).ConfigureAwait(false);
+            }
+            catch (TimeoutException)
+            {
+                // Show the popup without the name.
+            }
+        }
+
+        return _names.TryGetValue(cameraId, out var name) ? name : "Camera";
     }
 
     private async Task ShowAsync(string cameraId, TriggerKind kind)
@@ -170,26 +278,5 @@ public sealed class AlertService : IDisposable
         {
             _logger.LogError(ex, "[DoorPip] Could not show the popup");
         }
-    }
-
-    private async Task<string> GetNameAsync(string cameraId)
-    {
-        if (_names.TryGetValue(cameraId, out var name))
-        {
-            return name;
-        }
-
-        try
-        {
-            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(2));
-            var cameras = await _protect.GetCamerasAsync(timeout.Token).ConfigureAwait(false);
-            _names = cameras.ToDictionary(c => c.Id, c => c.Name);
-        }
-        catch (Exception ex)
-        {
-            _logger.LogDebug(ex, "[DoorPip] Could not read camera names");
-        }
-
-        return _names.TryGetValue(cameraId, out name) ? name : "Camera";
     }
 }

@@ -107,7 +107,17 @@ public class DoorPipController : ControllerBase
         }
 
         Response.Headers.CacheControl = "no-store";
-        var alert = await _alerts.WaitAsync(after, TimeSpan.FromSeconds(25), cancellationToken).ConfigureAwait(false);
+        Alert? alert;
+        try
+        {
+            alert = await _alerts.WaitAsync(after, TimeSpan.FromSeconds(25), cancellationToken).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            // The browser closed the tab or moved on. Nothing to answer, and nothing to log.
+            return new EmptyResult();
+        }
+
         if (alert is null)
         {
             return NoContent();
@@ -148,7 +158,11 @@ public class DoorPipController : ControllerBase
         {
             return File(await _alerts.GetSnapshotAsync(alert.CameraId, cancellationToken).ConfigureAwait(false), "image/jpeg");
         }
-        catch (Exception ex) when (ex is not OperationCanceledException)
+        catch (Exception) when (cancellationToken.IsCancellationRequested)
+        {
+            return new EmptyResult();
+        }
+        catch (Exception ex)
         {
             _logger.LogWarning("[DoorPip] No snapshot: {Reason}", ex.Message);
             return StatusCode(StatusCodes.Status502BadGateway);
@@ -176,14 +190,18 @@ public class DoorPipController : ControllerBase
             return BadRequest();
         }
 
-        using var reader = new StreamReader(Request.Body, Encoding.UTF8);
-        var offer = await reader.ReadToEndAsync(cancellationToken).ConfigureAwait(false);
         try
         {
+            using var reader = new StreamReader(Request.Body, Encoding.UTF8);
+            var offer = await reader.ReadToEndAsync(cancellationToken).ConfigureAwait(false);
             return Content(
                 await _go2Rtc.ExchangeAsync(alert.CameraId, offer, cancellationToken).ConfigureAwait(false), "application/sdp");
         }
-        catch (Exception ex) when (ex is not OperationCanceledException)
+        catch (Exception) when (cancellationToken.IsCancellationRequested)
+        {
+            return new EmptyResult();
+        }
+        catch (Exception ex)
         {
             _logger.LogWarning("[DoorPip] No live video: {Reason}", ex.Message);
             return StatusCode(StatusCodes.Status502BadGateway);
@@ -201,9 +219,14 @@ public class DoorPipController : ControllerBase
         try
         {
             IReadOnlyList<CameraInfo> cameras = await _protect.GetCamerasAsync(cancellationToken).ConfigureAwait(false);
+            _alerts.UpdateNames(cameras);
             return Ok(cameras.Select(c => new CameraDto { Id = c.Id, Name = c.Name }).ToArray());
         }
-        catch (Exception ex) when (ex is not OperationCanceledException)
+        catch (Exception) when (cancellationToken.IsCancellationRequested)
+        {
+            return new EmptyResult();
+        }
+        catch (Exception ex)
         {
             return StatusCode(StatusCodes.Status502BadGateway, ex.Message);
         }
