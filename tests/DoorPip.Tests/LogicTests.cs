@@ -1,4 +1,7 @@
 using System;
+using System.Diagnostics;
+using System.Threading;
+using System.Threading.Tasks;
 using Jellyfin.Plugin.DoorPip.Alerts;
 using Jellyfin.Plugin.DoorPip.Protect;
 using Jellyfin.Plugin.DoorPip.Web;
@@ -26,6 +29,16 @@ public class LogicTests
         Assert.Empty(tracker.Process(Message("add", "\"id\":\"e1\",\"type\":\"smartDetectZone\",\"device\":\"cam\",\"smartDetectTypes\":[]")));
         var trigger = Assert.Single(tracker.Process(Message("update", "\"id\":\"e1\",\"end\":5,\"smartDetectTypes\":[\"face\",\"person\"]")));
         Assert.Equal(new CameraTrigger("cam", TriggerKind.Person), trigger);
+    }
+
+    [Theory]
+    [InlineData("license_plate")]
+    [InlineData("licensePlate")]
+    public void LicensePlateCountsAsAVehicle(string type)
+    {
+        var trigger = Assert.Single(new ProtectEventTracker().Process(
+            Message("add", "\"id\":\"e1\",\"type\":\"smartDetectZone\",\"device\":\"cam\",\"smartDetectTypes\":[\"" + type + "\"]")));
+        Assert.Equal(TriggerKind.Vehicle, trigger.Kind);
     }
 
     [Fact]
@@ -57,4 +70,39 @@ public class LogicTests
     [Fact]
     public void ProtectStreamIsRewrittenForGo2Rtc()
         => Assert.Equal("rtspx://10.0.0.1:7441/abc", Go2RtcClient.ToGo2RtcSource("rtsps://10.0.0.1:7441/abc?enableSrtp"));
+
+    [Theory]
+    [InlineData("192.168.1.60", "http://192.168.1.60:7979/notify")]
+    [InlineData(" 192.168.1.60:8000 ", "http://192.168.1.60:8000/notify")]
+    [InlineData("tv.lan", "http://tv.lan:7979/notify")]
+    [InlineData("http://tv.lan", "http://tv.lan:7979/notify")]
+    [InlineData("http://tv.lan:7979/", "http://tv.lan:7979/notify")]
+    [InlineData("https://tv.lan:8443", "https://tv.lan:8443/notify")]
+    [InlineData("fe80::1", "http://[fe80::1]:7979/notify")]
+    [InlineData("[fe80::1]:8000", "http://[fe80::1]:8000/notify")]
+    public void TvAddressesAreUnderstood(string address, string expected)
+        => Assert.Equal(expected, TvPopupSender.BuildNotifyUri(address)?.ToString());
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("http://")]
+    [InlineData("ftp://tv.lan")]
+    [InlineData("not a host")]
+    public void BadTvAddressesAreRefused(string address) => Assert.Null(TvPopupSender.BuildNotifyUri(address));
+
+    [Fact]
+    public async Task RetryWaitEndsWhenTheSettingsChange()
+    {
+        var current = "old";
+        var clock = Stopwatch.StartNew();
+        var wait = ConfigWait.UnlessChangedAsync(TimeSpan.FromSeconds(30), "old", () => current, CancellationToken.None);
+        await Task.Delay(200);
+        current = "new";
+        Assert.True(await wait);
+        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(5));
+    }
+
+    [Fact]
+    public async Task RetryWaitRunsOutWhenNothingChanges()
+        => Assert.False(await ConfigWait.UnlessChangedAsync(TimeSpan.FromMilliseconds(300), "a", () => "a", CancellationToken.None));
 }

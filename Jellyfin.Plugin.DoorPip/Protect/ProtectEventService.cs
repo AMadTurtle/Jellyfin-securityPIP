@@ -47,7 +47,8 @@ public sealed class ProtectEventService : BackgroundService
                 if (signature is null)
                 {
                     _status.State = "Not configured";
-                    await Task.Delay(TimeSpan.FromSeconds(3), stoppingToken).ConfigureAwait(false);
+                    await ConfigWait.UnlessChangedAsync(Timeout.InfiniteTimeSpan, null, Signature, stoppingToken)
+                        .ConfigureAwait(false);
                     continue;
                 }
 
@@ -81,14 +82,15 @@ public sealed class ProtectEventService : BackgroundService
 
             try
             {
-                await Task.Delay(TimeSpan.FromSeconds(delay), stoppingToken).ConfigureAwait(false);
+                // Fixing the settings ends the wait, so a corrected address is tried straight away.
+                var changed = await ConfigWait.UnlessChangedAsync(TimeSpan.FromSeconds(delay), signature, Signature, stoppingToken)
+                    .ConfigureAwait(false);
+                delay = changed ? 2 : Math.Min(delay * 2, 60);
             }
             catch (OperationCanceledException)
             {
                 return;
             }
-
-            delay = Math.Min(delay * 2, 60);
         }
     }
 
@@ -104,12 +106,11 @@ public sealed class ProtectEventService : BackgroundService
     {
         try
         {
-            while (signature == Signature())
+            if (await ConfigWait.UnlessChangedAsync(Timeout.InfiniteTimeSpan, signature, Signature, session.Token)
+                .ConfigureAwait(false))
             {
-                await Task.Delay(TimeSpan.FromSeconds(2), session.Token).ConfigureAwait(false);
+                await session.CancelAsync().ConfigureAwait(false);
             }
-
-            await session.CancelAsync().ConfigureAwait(false);
         }
         catch (OperationCanceledException)
         {
@@ -150,6 +151,7 @@ public sealed class ProtectEventService : BackgroundService
         connected();
         _status.State = "Connected";
         _logger.LogInformation("[DoorPip] Listening for Protect events on {Host}", config.ProtectHost);
+        _ = _alerts.RefreshNamesAsync();
 
         var tracker = new ProtectEventTracker();
         var buffer = new byte[16 * 1024];
@@ -185,7 +187,6 @@ public sealed class ProtectEventService : BackgroundService
         {
             foreach (var trigger in tracker.Process(json))
             {
-                _status.LastEvent = trigger.Kind + " at " + DateTime.Now.ToString("g", System.Globalization.CultureInfo.CurrentCulture);
                 _alerts.Raise(trigger.CameraId, trigger.Kind);
             }
         }
