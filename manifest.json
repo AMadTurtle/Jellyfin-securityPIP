@@ -8,6 +8,14 @@
     "category": "General",
     "versions": [
       {
+        "version": "0.2.0.0",
+        "changelog": "DoorPip 0.2: bug fixes\n\n- Popups now show over a video that is itself full screen.\n- The settings page and log say why an event didn't make a popup.\n- License plate detections count as vehicles.\n- TV addresses can include http://, a port or an IPv6 address.\n- Camera renames show up within 10 minutes, and a slow console no longer delays every popup.\n- Fixing the console address reconnects right away.\n- Closing a Jellyfin tab no longer logs an error.\n- Releases always reach the plugin manifest, and every build is tested on a real Jellyfin first.",
+        "targetAbi": "12.0.0.0",
+        "sourceUrl": "https://github.com/AMadTurtle/Jellyfin-securityPIP/releases/download/v0.2.0.0/doorpip_0.2.0.0.zip",
+        "checksum": "7f5d06c0e2fd6e3708865302f9d333b1",
+        "timestamp": "2026-12-21T17:11:21Z"
+      },
+      {
         "version": "0.1.0.0",
         "changelog": "DoorPip 0.1: UniFi Protect camera popups for Android TV and Jellyfin web",
         "targetAbi": "12.0.0.0",
