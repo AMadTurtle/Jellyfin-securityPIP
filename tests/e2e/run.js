@@ -1,5 +1,6 @@
 // Runs DoorPip on a real Jellyfin with fake UniFi and TV devices, and checks what a viewer would see.
 const { chromium } = require('playwright');
+const { execSync } = require('child_process');
 process.env.NODE_TLS_REJECT_UNAUTHORIZED = '0';
 const base = 'http://localhost:8096', fake = 'https://localhost:7443';
 const pluginConfig = '/Plugins/7c0d3f5e-2b5a-4b0e-9a61-5d4e8f1c9b27/Configuration';
@@ -65,6 +66,9 @@ const until = async (test, ms) => { const end = Date.now() + ms; let v; while (D
 
   await fire('license_plate'); await sleep(2500);
   s = await state(); check(s.title === 'Vehicle detected', 'license plate counts as a vehicle', s.title);
+  st = await call('/DoorPip/status');
+  check(/^Vehicle on Front Door/.test(st.recentEvents[0]) && st.recentEvents.some(e => /Back Yard/.test(e) && /ticked/.test(e)),
+    "a newer event on one camera doesn't hide another camera's outcome", st.recentEvents);
 
   await fetch(fake + '/rename?name=Porch');
   await call('/DoorPip/cameras');
@@ -100,6 +104,13 @@ const until = async (test, ms) => { const end = Date.now() + ms; let v; while (D
   await until(async () => (await call('/DoorPip/status')).state === 'Connected', 40000);
   const took = Date.now() - start;
   check(took < 5000, 'reconnects soon after the address is fixed', took + ' ms');
+
+  // Each open Jellyfin tab keeps a request waiting for the next popup. Stopping Jellyfin must not wait for them.
+  for (let i = 0; i < 3; i++) { fetch(base + '/DoorPip/alert?after=x', { headers: { Authorization: `${ident}, Token="${token}"` } }).catch(() => {}); }
+  await sleep(1500);
+  const stopStart = Date.now();
+  execSync('docker stop -t 60 jf');
+  check(Date.now() - stopStart < 5000, 'Jellyfin stops quickly with tabs open', (Date.now() - stopStart) + ' ms');
 
   console.log(problems.length ? 'PROBLEMS: ' + problems.join('; ') : 'ALL GOOD');
   process.exit(problems.length ? 1 : 0);

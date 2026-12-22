@@ -5,7 +5,9 @@
 <div id="DoorPipPage" data-role="page" class="page type-interior pluginConfigurationPage" data-require="emby-input,emby-button,emby-select,emby-checkbox">
   <div data-role="content"><div class="content-primary">
     <h1>DoorPip</h1>
-    <p>Connection: <strong id="dpState">…</strong><br>Last event: <span id="dpLast">…</span></p>
+    <p>Connection: <strong id="dpState">…</strong></p>
+    <p>Latest event from each camera, newest first:</p>
+    <div id="dpEvents" class="fieldDescription">…</div>
     <form id="DoorPipForm">
       <h2>UniFi Protect</h2>
       <div class="inputContainer"><input is="emby-input" id="ProtectHost" type="text" label="Console address" placeholder="192.168.1.1" autocomplete="off">
@@ -118,7 +120,14 @@
     async function refresh() {
       try {
         const status = await (await call('status')).json();
-        $('#dpState').textContent = status.state; $('#dpLast').textContent = status.lastEvent;
+        $('#dpState').textContent = status.state;
+        const box = $('#dpEvents');
+        box.textContent = '';
+        (status.recentEvents.length ? status.recentEvents : ['None yet']).forEach(text => {
+          const line = document.createElement('div');
+          line.textContent = text;
+          box.append(line);
+        });
       } catch (e) { $('#dpState').textContent = 'Unknown'; }
     }
     async function load() {

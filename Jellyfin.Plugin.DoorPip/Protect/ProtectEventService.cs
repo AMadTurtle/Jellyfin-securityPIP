@@ -1,5 +1,7 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Net.WebSockets;
 using System.Security.Cryptography;
 using System.Text;
@@ -12,12 +14,41 @@ using Microsoft.Extensions.Logging;
 
 namespace Jellyfin.Plugin.DoorPip.Protect;
 
-/// <summary>What the settings page shows about the event connection.</summary>
+/// <summary>What the settings page shows about the event connection and each camera's latest event.</summary>
 public sealed class ProtectEventStatus
 {
+    private const int MaxCameras = 30;
+    private readonly Dictionary<string, (DateTimeOffset At, string Text)> _latest = new(StringComparer.Ordinal);
+    private readonly object _lock = new();
+
     public volatile string State = "Not configured";
 
-    public volatile string LastEvent = "None yet";
+    /// <summary>Gets the newest event from any camera.</summary>
+    public string LastEvent => RecentEvents.FirstOrDefault() ?? "None yet";
+
+    /// <summary>Gets the latest event from each camera, newest first.</summary>
+    public IReadOnlyList<string> RecentEvents
+    {
+        get
+        {
+            lock (_lock)
+            {
+                return _latest.Values.OrderByDescending(e => e.At).Select(e => e.Text).ToArray();
+            }
+        }
+    }
+
+    public void Record(string cameraId, string text)
+    {
+        lock (_lock)
+        {
+            _latest[cameraId] = (DateTimeOffset.UtcNow, text);
+            if (_latest.Count > MaxCameras)
+            {
+                _latest.Remove(_latest.MinBy(e => e.Value.At).Key);
+            }
+        }
+    }
 }
 
 /// <summary>Keeps one WebSocket open to Protect and raises alerts from it.</summary>

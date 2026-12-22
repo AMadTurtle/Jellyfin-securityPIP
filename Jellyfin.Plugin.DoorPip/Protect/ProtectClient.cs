@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Net.Http;
 using System.Net.Security;
 using System.Text;
@@ -31,6 +32,12 @@ public sealed class ProtectClient : IDisposable
         if (marker >= 0)
         {
             bare = bare[(marker + 3)..];
+        }
+
+        // A bare IPv6 address has several colons and needs brackets. Give a port as [address]:port.
+        if (!bare.StartsWith('[') && bare.Count(c => c == ':') > 1)
+        {
+            bare = "[" + bare + "]";
         }
 
         return new Uri(scheme + "://" + bare + ApiPath + path);

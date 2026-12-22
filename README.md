@@ -23,8 +23,9 @@ Needs Jellyfin 12 and UniFi Protect with a local API key.
 2. In DoorPip's settings, enter the console address and key, and save.
 3. Tick your cameras, save, and press **Test** on one.
 
-If an event doesn't make a popup, the settings page shows why next to "Last event", for example a camera that isn't
-ticked, a detection type that is off, or the cooldown. With debug logging on, the Jellyfin log says so too.
+If an event doesn't make a popup, the settings page shows why in its list of each camera's latest event, for example
+a camera that isn't ticked, a detection type that is off, or the cooldown. With debug logging on, the Jellyfin log says
+so too.
 
 ### Live video
 
@@ -49,5 +50,6 @@ Protect's Alarm Manager: choose Ring as the trigger and Custom Webhook as the ac
 ## Release a new version
 
 Raise `<Version>` in `Jellyfin.Plugin.DoorPip/Jellyfin.Plugin.DoorPip.csproj` by 0.1 and push to `main`.
-The commit message becomes the changelog. If a release ever exists without a manifest entry, run the Build
-workflow on `main` from the Actions tab: it adds the missing entry.
+The commit message becomes the changelog. A push that changes the plugin code without raising the version fails the
+build, so the change can't be silently left unreleased. If a release ever exists without a manifest entry, run the
+Build workflow on `main` from the Actions tab: it adds the missing entry.
