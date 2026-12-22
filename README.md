@@ -50,6 +50,6 @@ Protect's Alarm Manager: choose Ring as the trigger and Custom Webhook as the ac
 ## Release a new version
 
 Raise `<Version>` in `Jellyfin.Plugin.DoorPip/Jellyfin.Plugin.DoorPip.csproj` by 0.1 and push to `main`.
-The commit message becomes the changelog. A push that changes the plugin code without raising the version fails the
+The message of the commit that raises the version becomes the changelog. A push that changes the plugin code without raising the version fails the
 build, so the change can't be silently left unreleased. If a release ever exists without a manifest entry, run the
 Build workflow on `main` from the Actions tab: it adds the missing entry.
