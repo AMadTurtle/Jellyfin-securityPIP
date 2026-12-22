@@ -18,14 +18,19 @@ finish() {
   exit 0
 }
 
+# The changelog is the message of the commit that set this version, even when a later commit is the one that
+# gets released (for example after a failed test run).
+notes=$(git log -1 --format=%B -S"<Version>$version</Version>" -- Jellyfin.Plugin.DoorPip/Jellyfin.Plugin.DoorPip.csproj)
+[ -n "$notes" ] || notes=$(git log -1 --format=%B)
+
 if gh release view "$tag" >/dev/null 2>&1; then
   echo "$tag is already released"
-  git fetch --quiet --depth=1 origin "+refs/tags/$tag:refs/tags/$tag"
+  git fetch --quiet origin "+refs/tags/$tag:refs/tags/$tag"
   if ! git diff --quiet "$tag" "$built" -- Jellyfin.Plugin.DoorPip; then
     unreleased=1
   fi
 else
-  gh release create "$tag" "$zip" --target "$built" --title "$tag" --notes "$(git log -1 --pretty=%B)"
+  gh release create "$tag" "$zip" --target "$built" --title "$tag" --notes "$notes"
 fi
 
 # The manifest has to match the file that was published, which may come from an earlier build.

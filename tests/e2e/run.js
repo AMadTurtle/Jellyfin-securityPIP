@@ -32,7 +32,14 @@ const until = async (test, ms) => { const end = Date.now() + ms; let v; while (D
     check(t.includes('DoorPip/client.js'), 'script added to ' + path);
   }
   await call('/Library/VirtualFolders?name=Movies&collectionType=movies&paths=%2Fmedia&refreshLibrary=true', 'POST', { LibraryOptions: {} });
-  let item; for (let i = 0; i < 40 && !item; i++) { await sleep(2000); item = ((await call('/Users/' + login.User.Id + '/Items?Recursive=true&IncludeItemTypes=Movie')).Items || [])[0]; }
+  // A runner can be slow to index the test movie, so wait up to three minutes and ask for a rescan along the way.
+  let item;
+  for (let i = 0; i < 90 && !item; i++) {
+    await sleep(2000);
+    if (i === 15 || i === 45) { await call('/Library/Refresh', 'POST'); }
+    item = ((await call('/Users/' + login.User.Id + '/Items?Recursive=true&IncludeItemTypes=Movie')).Items || [])[0];
+  }
+  if (!item) { console.log('library', JSON.stringify(await call('/Library/VirtualFolders')).slice(0, 400)); }
 
   const br = await chromium.launch({ channel: 'chrome', args: ['--autoplay-policy=no-user-gesture-required'] });
   const p = await br.newPage({ viewport: { width: 1280, height: 720 } });
