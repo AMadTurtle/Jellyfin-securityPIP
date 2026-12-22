@@ -90,6 +90,25 @@ public class LogicTests
     [InlineData("not a host")]
     public void BadTvAddressesAreRefused(string address) => Assert.Null(TvPopupSender.BuildNotifyUri(address));
 
+    [Theory]
+    [InlineData("192.168.1.1", "https://192.168.1.1/proxy/protect/integration/v1/cameras")]
+    [InlineData("https://192.168.1.1:7443/", "https://192.168.1.1:7443/proxy/protect/integration/v1/cameras")]
+    [InlineData("fe80::1", "https://[fe80::1]/proxy/protect/integration/v1/cameras")]
+    [InlineData("[fe80::1]:7443", "https://[fe80::1]:7443/proxy/protect/integration/v1/cameras")]
+    public void ConsoleAddressesAreUnderstood(string host, string expected)
+        => Assert.Equal(expected, ProtectClient.BuildUri(host, "https", "/cameras").ToString());
+
+    [Fact]
+    public void EachCameraKeepsItsLatestEvent()
+    {
+        var status = new ProtectEventStatus();
+        status.Record("door", "Doorbell ring on Door: shown");
+        status.Record("street", "Vehicle on Street: not shown");
+        status.Record("street", "Person on Street: not shown");
+        Assert.Equal(new[] { "Person on Street: not shown", "Doorbell ring on Door: shown" }, status.RecentEvents);
+        Assert.Equal("Person on Street: not shown", status.LastEvent);
+    }
+
     [Fact]
     public async Task RetryWaitEndsWhenTheSettingsChange()
     {

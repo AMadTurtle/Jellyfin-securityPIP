@@ -65,4 +65,7 @@ jobs:
         if: github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ github.token }}
-        run: bash tools/release.sh "${{ steps.package.outputs.version }}"
+        # A copy runs, because the script brings the checkout up to date with main while it runs.
+        run: |
+          cp tools/release.sh "$RUNNER_TEMP/release.sh"
+          bash "$RUNNER_TEMP/release.sh" "${{ steps.package.outputs.version }}"

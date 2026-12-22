@@ -12,6 +12,7 @@ using Jellyfin.Plugin.DoorPip.Protect;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 
 namespace Jellyfin.Plugin.DoorPip.Api;
@@ -59,6 +60,9 @@ public sealed class StatusDto
 
     [JsonPropertyName("lastEvent")]
     public string LastEvent { get; set; } = string.Empty;
+
+    [JsonPropertyName("recentEvents")]
+    public IReadOnlyList<string> RecentEvents { get; set; } = Array.Empty<string>();
 }
 
 [ApiController]
@@ -71,6 +75,7 @@ public class DoorPipController : ControllerBase
     private readonly ProtectClient _protect;
     private readonly Go2RtcClient _go2Rtc;
     private readonly ProtectEventStatus _status;
+    private readonly IHostApplicationLifetime _lifetime;
     private readonly ILogger<DoorPipController> _logger;
 
     public DoorPipController(
@@ -78,12 +83,14 @@ public class DoorPipController : ControllerBase
         ProtectClient protect,
         Go2RtcClient go2Rtc,
         ProtectEventStatus status,
+        IHostApplicationLifetime lifetime,
         ILogger<DoorPipController> logger)
     {
         _alerts = alerts;
         _protect = protect;
         _go2Rtc = go2Rtc;
         _status = status;
+        _lifetime = lifetime;
         _logger = logger;
     }
 
@@ -108,14 +115,20 @@ public class DoorPipController : ControllerBase
 
         Response.Headers.CacheControl = "no-store";
         Alert? alert;
+        // Jellyfin waits for open requests before it stops, so this one ends as soon as it starts stopping.
+        using var waiting = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, _lifetime.ApplicationStopping);
         try
         {
-            alert = await _alerts.WaitAsync(after, TimeSpan.FromSeconds(25), cancellationToken).ConfigureAwait(false);
+            alert = await _alerts.WaitAsync(after, TimeSpan.FromSeconds(25), waiting.Token).ConfigureAwait(false);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
             // The browser closed the tab or moved on. Nothing to answer, and nothing to log.
             return new EmptyResult();
+        }
+        catch (OperationCanceledException) when (_lifetime.ApplicationStopping.IsCancellationRequested)
+        {
+            return NoContent();
         }
 
         if (alert is null)
@@ -210,7 +223,8 @@ public class DoorPipController : ControllerBase
 
     [HttpGet("status")]
     [Authorize(Policy = AdminPolicy)]
-    public ActionResult GetStatus() => Ok(new StatusDto { State = _status.State, LastEvent = _status.LastEvent });
+    public ActionResult GetStatus()
+        => Ok(new StatusDto { State = _status.State, LastEvent = _status.LastEvent, RecentEvents = _status.RecentEvents });
 
     [HttpGet("cameras")]
     [Authorize(Policy = AdminPolicy)]

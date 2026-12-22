@@ -72,9 +72,10 @@ public sealed class AlertService : IDisposable
         }
 
         var name = _names.TryGetValue(cameraId, out var known) ? known : cameraId;
-        _status.LastEvent = Describe(kind) + " on " + name + " at "
-            + DateTime.Now.ToString("g", CultureInfo.CurrentCulture)
-            + (reason is null ? ": shown" : ": not shown, " + reason);
+        _status.Record(
+            cameraId,
+            Describe(kind) + " on " + name + " at " + DateTime.Now.ToString("g", CultureInfo.CurrentCulture)
+                + (reason is null ? ": shown" : ": not shown, " + reason));
 
         if (reason is null)
         {
