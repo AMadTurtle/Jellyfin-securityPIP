@@ -29,10 +29,15 @@ jobs:
           echo "version=$version" >> "$GITHUB_OUTPUT"
       - name: Start Jellyfin 12.4 with fake UniFi and TV devices
         working-directory: tests/e2e
+        timeout-minutes: 8
         env:
           VERSION: ${{ steps.package.outputs.version }}
         run: |
-          sudo apt-get install -y -qq ffmpeg >/dev/null
+          # The package mirror can stall, so a stale package list is refreshed and every wait is capped.
+          if ! command -v ffmpeg >/dev/null; then
+            sudo timeout 180 apt-get update -qq
+            sudo timeout 180 apt-get install -y -qq ffmpeg >/dev/null
+          fi
           npm init -y >/dev/null && npm i ws playwright >/dev/null
           openssl req -x509 -newkey rsa:2048 -nodes -keyout key.pem -out cert.pem -days 2 -subj /CN=unifi 2>/dev/null
           ffmpeg -loglevel error -f lavfi -i testsrc=size=640x360 -frames:v 1 snap.jpg
