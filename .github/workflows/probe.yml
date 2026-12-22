@@ -1,0 +1,31 @@
+name: Probe
+on:
+  push:
+    branches: [probe]
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Start Jellyfin 12.4 with the released 0.2
+        working-directory: tests/e2e
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download v0.2.0.0 -p doorpip_0.2.0.0.zip
+          npm init -y >/dev/null && npm i ws playwright >/dev/null
+          openssl req -x509 -newkey rsa:2048 -nodes -keyout key.pem -out cert.pem -days 2 -subj /CN=unifi 2>/dev/null
+          sudo apt-get install -y -qq ffmpeg >/dev/null
+          ffmpeg -loglevel error -f lavfi -i testsrc=size=640x360 -frames:v 1 snap.jpg
+          mkdir -p media shots config/plugins/configurations config/plugins/DoorPip_0.2.0.0
+          unzip -q doorpip_0.2.0.0.zip -d config/plugins/DoorPip_0.2.0.0
+          cp config.xml config/plugins/configurations/Jellyfin.Plugin.DoorPip.xml
+          node fakes.js > shots/fakes.log 2>&1 &
+          docker run -d --name jf --network host -v "$PWD/config:/config" -v "$PWD/media:/media" jellyfin/jellyfin:12.4
+      - name: Probe
+        working-directory: tests/e2e
+        run: node probe.js
+      - name: Shutdown log
+        if: always()
+        run: docker logs jf 2>&1 | grep -iE "shutdown|stopping|stopped|DoorPip.*(ERR|WRN)|\[ERR\]" | cut -c1-220 | head -30
