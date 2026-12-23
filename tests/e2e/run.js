@@ -26,6 +26,19 @@ const until = async (test, ms) => { const end = Date.now() + ms; let v; while (D
   await call('/Startup/Complete', 'POST');
   const login = await call('/Users/AuthenticateByName', 'POST', { Username: 'admin', Pw: 'pw12345' });
   token = login.AccessToken;
+
+  // Turn on Jellyfin's own HTTPS, as in Dashboard > Networking, and restart so it takes effect.
+  const httpsUp = async () => { try { return (await fetch(web + '/System/Info/Public')).ok; } catch { return false; } };
+  const network = await call('/System/Configuration/network');
+  await call('/System/Configuration/network', 'POST', { ...network, EnableHttps: true, RequireHttps: false, CertificatePath: '/config/jellyfin.pfx', CertificatePassword: '', InternalHttpsPort: 8920 });
+  execSync('docker restart jf');
+  await sleep(3000);
+  for (let i = 0; i < 60; i++) { try { if ((await fetch(base + '/System/Info/Public')).ok) { break; } } catch {} await sleep(2000); }
+  await until(httpsUp, 30000);
+  if (!await httpsUp()) {
+    console.log(execSync("docker logs jf 2>&1 | grep -iE 'https|certificate|kestrel|listen|8920' | tail -20").toString());
+  }
+  check(await httpsUp(), 'Jellyfin serves HTTPS itself on port 8920');
   console.log('plugins', (await call('/Plugins')).map(p => p.Name + ' ' + p.Version + ' ' + p.Status).join(', '));
   check((await until(async () => (await call('/DoorPip/status')).state === 'Connected', 20000)), 'connected to the console');
   for (const url of [base + '/web/', base + '/web/index.html', web + '/web/']) {
