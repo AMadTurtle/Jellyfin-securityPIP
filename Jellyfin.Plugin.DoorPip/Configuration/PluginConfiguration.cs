@@ -48,6 +48,9 @@ public class PluginConfiguration : BasePluginConfiguration
     /// <summary>Gets or sets a value indicating whether popups show in Jellyfin's web interface.</summary>
     public bool EnableWeb { get; set; } = true;
 
+    /// <summary>Gets or sets a value indicating whether a doorbell ring pauses what is playing in Jellyfin's web interface.</summary>
+    public bool PauseOnRing { get; set; } = true;
+
     /// <summary>Gets or sets the non-admin users who may see cameras. Administrators always can.</summary>
     public string[] AllowedUserIds { get; set; } = Array.Empty<string>();
 

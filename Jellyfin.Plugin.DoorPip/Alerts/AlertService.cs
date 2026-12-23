@@ -10,7 +10,7 @@ using Microsoft.Extensions.Logging;
 
 namespace Jellyfin.Plugin.DoorPip.Alerts;
 
-public sealed record Alert(string Id, string CameraId, string CameraName, TriggerKind Kind, DateTimeOffset Expires)
+public sealed record Alert(string Id, string CameraId, string CameraName, TriggerKind Kind, DateTimeOffset Raised, DateTimeOffset Expires)
 {
     public string Title => Kind switch
     {
@@ -262,8 +262,8 @@ public sealed class AlertService : IDisposable
         {
             var name = await GetNameAsync(cameraId).ConfigureAwait(false);
             var seconds = Math.Clamp(Plugin.Config.DurationSeconds, 5, 300);
-            var alert = new Alert(
-                Guid.NewGuid().ToString("N"), cameraId, name, kind, DateTimeOffset.UtcNow.AddSeconds(seconds));
+            var now = DateTimeOffset.UtcNow;
+            var alert = new Alert(Guid.NewGuid().ToString("N"), cameraId, name, kind, now, now.AddSeconds(seconds));
 
             TaskCompletionSource previous;
             lock (_lock)

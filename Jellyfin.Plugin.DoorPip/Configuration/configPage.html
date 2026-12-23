@@ -38,6 +38,8 @@
       <div class="inputContainer"><input is="emby-input" id="DurationSeconds" type="number" min="5" max="300" required label="Stay on screen (seconds)"></div>
       <div class="inputContainer"><input is="emby-input" id="CooldownSeconds" type="number" min="0" max="3600" required label="Wait between detections on one camera (seconds)">
         <div class="fieldDescription">A doorbell ring always gets through.</div></div>
+      <label class="checkboxContainer"><input is="emby-checkbox" type="checkbox" id="PauseOnRing"><span>Pause what's playing when the doorbell rings</span></label>
+      <div class="fieldDescription">In Jellyfin's web interface. Press play to carry on. Android TV apps keep playing.</div>
 
       <h2>Live video</h2>
       <div class="inputContainer"><input is="emby-input" id="Go2RtcUrl" type="text" label="go2rtc address" placeholder="http://192.168.1.50:1984" autocomplete="off">
@@ -67,7 +69,7 @@
     const $ = s => page.querySelector(s);
     const texts = ['ProtectHost', 'ProtectApiKey', 'Go2RtcUrl', 'StreamQuality'];
     const numbers = ['Corner', 'WidthPercent', 'DurationSeconds', 'CooldownSeconds'];
-    const checks = ['AllowSelfSigned', 'TriggerRing', 'TriggerPerson', 'TriggerPackage', 'TriggerVehicle', 'TriggerAnimal', 'TriggerMotion', 'EnableWeb', 'DebugLogging'];
+    const checks = ['AllowSelfSigned', 'TriggerRing', 'TriggerPerson', 'TriggerPackage', 'TriggerVehicle', 'TriggerAnimal', 'TriggerMotion', 'PauseOnRing', 'EnableWeb', 'DebugLogging'];
     let config = null, camerasLoaded = false, usersLoaded = false, timer = null;
 
     function call(path, method) {

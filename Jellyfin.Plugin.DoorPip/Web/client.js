@@ -223,7 +223,15 @@
         }
     }
 
+    // Pauses Jellyfin's own video and music. The popup's video lives in its shadow root, so it isn't touched.
+    function pausePlayback() {
+        document.querySelectorAll('video, audio').forEach(media => {
+            if (!media.paused) { media.pause(); }
+        });
+    }
+
     function show(alert) {
+        if (alert.pause) { pausePlayback(); }
         if (isQuiet(alert)) { return; }
         // A ring on the camera already showing keeps the video running and updates the label.
         if (popup && popup.cameraId === alert.cameraId) { popup.update(alert); return; }

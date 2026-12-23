@@ -46,6 +46,10 @@ public sealed class AlertDto
 
     [JsonPropertyName("live")]
     public bool Live { get; set; }
+
+    /// <summary>Gets or sets a value indicating whether the browser should pause what is playing.</summary>
+    [JsonPropertyName("pause")]
+    public bool Pause { get; set; }
 }
 
 public sealed class CameraDto
@@ -151,7 +155,10 @@ public class DoorPipController : ControllerBase
             SecondsLeft = Math.Max(0, (alert.Expires - DateTimeOffset.UtcNow).TotalSeconds),
             Corner = Math.Clamp(config.Corner, 0, 3),
             WidthPercent = Math.Clamp(config.WidthPercent, 10, 60),
-            Live = Go2RtcClient.IsConfigured
+            Live = Go2RtcClient.IsConfigured,
+            // Only a fresh ring pauses, so reopening a tab during an old ring's popup doesn't stop the film again.
+            Pause = alert.Kind == TriggerKind.Ring && config.PauseOnRing
+                && DateTimeOffset.UtcNow - alert.Raised < TimeSpan.FromSeconds(10)
         });
     }
 

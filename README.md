@@ -33,6 +33,12 @@ Each popup has buttons to snooze that camera for 15 minutes or an hour, or to pa
 They apply only to that browser, and doorbell rings always show. DoorPip's settings page lists what's snoozed in that
 browser, with a button to resume early. TV popups through PiPup aren't affected.
 
+### Pausing for the doorbell
+
+A doorbell ring pauses whatever is playing in Jellyfin's web interface, so you don't miss anything while you answer.
+Press play to carry on. Other popups don't pause anything. Turn it off with **Pause what's playing when the doorbell
+rings** in DoorPip's settings. Android TV apps keep playing, because PiPup can only show the popup.
+
 ### Third-party cameras
 
 Protect only reports plain motion for third-party (ONVIF) cameras unless they go through an AI Port. Tick **Any motion**

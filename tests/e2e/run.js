@@ -65,7 +65,7 @@ const until = async (test, ms) => { const end = Date.now() + ms; let v; while (D
     return { popup: !!h, title: h && h.shadowRoot.querySelector('.title').textContent, camera: h && h.shadowRoot.querySelector('.camera').textContent,
       img: h && !h.shadowRoot.querySelector('img').hidden, box: b && [b.x, b.y, b.width, b.height].map(Math.round),
       inside: h && (!document.fullscreenElement || document.fullscreenElement.contains(h) || h.matches(':popover-open')),
-      fs: document.fullscreenElement && document.fullscreenElement.tagName, time: v && v.currentTime };
+      fs: document.fullscreenElement && document.fullscreenElement.tagName, time: v && v.currentTime, paused: v ? v.paused : null };
   });
   await p.goto(web + '/web/'); await sleep(6000);
   console.log('viewer page', JSON.stringify(await p.evaluate(() => ({ url: location.origin, protocol: performance.getEntriesByType('navigation')[0].nextHopProtocol, script: !!window.__doorPip }))));
@@ -110,6 +110,7 @@ const until = async (test, ms) => { const end = Date.now() + ms; let v; while (D
     await p.locator('.btnPlay:visible').first().click().catch(e => console.log('play', e.message)); await sleep(7000);
     await fire('person'); await sleep(3000);
     s = await state(); check(s.time > 0 && s.popup && s.inside, 'popup over the playing movie', s);
+    check(s.paused === false, "a person popup doesn't pause the movie", s.paused);
     await p.keyboard.press('f'); await sleep(2000);
     s = await state(); check(s.fs === 'HTML' && s.popup && s.inside, "popup in Jellyfin's full screen", s);
     await p.screenshot({ path: 'shots/2-jellyfin-fullscreen.png' });
@@ -128,6 +129,7 @@ const until = async (test, ms) => { const end = Date.now() + ms; let v; while (D
     s = await state(); check(!s.popup, 'a snoozed camera shows no popup', s);
     await sleep(4000); await fire('ring'); await sleep(2500);
     s = await state(); check(s.popup && s.title === 'Doorbell', 'a ring still shows while the camera is snoozed', s);
+    check(s.paused === true, 'the ring paused the movie', s.paused);
     await p.locator('button[data-all="60"]').click(); await sleep(500);
     await call(pluginConfig).then(c => call(pluginConfig, 'POST', { ...c, CameraIds: ['cam1', 'cam2'] })); await sleep(1000);
     await fire('person', 'cam2'); await sleep(2500);
