@@ -119,6 +119,22 @@ const until = async (test, ms) => { const end = Date.now() + ms; let v; while (D
     await fire('person'); await sleep(3000);
     s = await state(); check(s.fs === 'VIDEO' && s.popup && s.inside && s.box[2] > 200, 'new popup over a full-screen video', s);
     await p.screenshot({ path: 'shots/3-video-fullscreen.png' });
+
+    // Snoozing: only this browser, and rings still get through.
+    await p.evaluate(() => document.exitFullscreen()); await sleep(1000);
+    await p.locator('button[data-camera="15"]').click(); await sleep(500);
+    s = await state(); check(!s.popup, 'Snooze camera closes the popup', s);
+    await fire('person'); await sleep(2500);
+    s = await state(); check(!s.popup, 'a snoozed camera shows no popup', s);
+    await sleep(4000); await fire('ring'); await sleep(2500);
+    s = await state(); check(s.popup && s.title === 'Doorbell', 'a ring still shows while the camera is snoozed', s);
+    await p.locator('button[data-all="60"]').click(); await sleep(500);
+    await call(pluginConfig).then(c => call(pluginConfig, 'POST', { ...c, CameraIds: ['cam1', 'cam2'] })); await sleep(1000);
+    await fire('person', 'cam2'); await sleep(2500);
+    s = await state(); check(!s.popup, 'Pause all hides other cameras too', s);
+    const quiet = await p.evaluate(() => JSON.parse(localStorage.getItem('doorpip.quiet')));
+    check(quiet.all > Date.now() && quiet.cameras.cam1 > Date.now() && quiet.names.cam1 === 'Porch', 'snoozes are kept in this browser', quiet);
+    await call(pluginConfig).then(c => call(pluginConfig, 'POST', { ...c, CameraIds: ['cam1'] }));
   } else { check(false, 'movie found'); }
   await br.close(); await sleep(2000);
 

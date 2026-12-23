@@ -27,6 +27,12 @@ If an event doesn't make a popup, the settings page shows why in its list of eac
 a camera that isn't ticked, a detection type that is off, or the cooldown. With debug logging on, the Jellyfin log says
 so too.
 
+### Snoozing
+
+Each popup has buttons to snooze that camera for 15 minutes or an hour, or to pause all popups for one or four hours.
+They apply only to that browser, and doorbell rings always show. DoorPip's settings page lists what's snoozed in that
+browser, with a button to resume early. TV popups through PiPup aren't affected.
+
 ### Third-party cameras
 
 Protect only reports plain motion for third-party (ONVIF) cameras unless they go through an AI Port. Tick **Any motion**

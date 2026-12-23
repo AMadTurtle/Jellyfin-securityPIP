@@ -8,6 +8,8 @@
     <p>Connection: <strong id="dpState">…</strong></p>
     <p>Latest event from each camera, newest first:</p>
     <div id="dpEvents" class="fieldDescription">…</div>
+    <h2>Snoozed in this browser</h2>
+    <div id="dpQuiet" class="fieldDescription"></div>
     <form id="DoorPipForm">
       <h2>UniFi Protect</h2>
       <div class="inputContainer"><input is="emby-input" id="ProtectHost" type="text" label="Console address" placeholder="192.168.1.1" autocomplete="off">
@@ -132,6 +134,32 @@
         });
       } catch (e) { $('#dpState').textContent = 'Unknown'; }
     }
+    // Snoozes live in each browser, so this only shows and resumes this browser's.
+    function showQuiet() {
+      const box = $('#dpQuiet');
+      let q;
+      try { q = JSON.parse(localStorage.getItem('doorpip.quiet')) || {}; } catch (e) { q = {}; }
+      const now = Date.now(), at = t => new Date(t).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+      const rows = [];
+      if ((q.all || 0) > now) { rows.push(['All popups paused until ' + at(q.all), () => { q.all = 0; }]); }
+      Object.keys(q.cameras || {}).filter(id => q.cameras[id] > now).forEach(id => {
+        rows.push([((q.names || {})[id] || 'A camera') + ' snoozed until ' + at(q.cameras[id]), () => { delete q.cameras[id]; }]);
+      });
+      box.textContent = '';
+      if (!rows.length) { box.textContent = "Nothing is snoozed. Use the buttons on a popup to snooze a camera or pause all popups. Doorbell rings always show."; return; }
+      rows.forEach(([text, resume]) => {
+        const line = document.createElement('div');
+        const button = document.createElement('button');
+        button.type = 'button'; button.textContent = 'Resume'; button.style.marginLeft = '1em';
+        button.addEventListener('click', () => {
+          resume();
+          try { localStorage.setItem('doorpip.quiet', JSON.stringify(q)); } catch (e) { /* storage blocked */ }
+          showQuiet();
+        });
+        line.append(text, button); line.style.margin = '.4em 0';
+        box.append(line);
+      });
+    }
     async function load() {
       Dashboard.showLoadingMsg();
       try {
@@ -139,6 +167,7 @@
         texts.concat(numbers).forEach(k => { $('#' + k).value = config[k]; });
         checks.forEach(k => { $('#' + k).checked = config[k]; });
         $('#TvAddresses').value = config.TvAddresses.join(', ');
+        showQuiet();
         await Promise.all([loadCameras(), loadUsers().catch(() => {}), refresh()]);
       } finally { Dashboard.hideLoadingMsg(); }
     }

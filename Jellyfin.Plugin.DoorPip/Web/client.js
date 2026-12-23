@@ -11,6 +11,38 @@
     let lastId = '';
     let popup = null;
 
+    // Snoozes and pauses belong to this browser only, and doorbell rings always get through.
+    // DoorPip's settings page reads the same key to list them and resume early.
+    const QUIET = 'doorpip.quiet';
+
+    // Kept in memory too, for browsers that block storage: there a snooze lasts until the page reloads.
+    let memory = { all: 0, cameras: {}, names: {} };
+
+    function quiet() {
+        try {
+            const q = JSON.parse(localStorage.getItem(QUIET)) || {};
+            return { all: q.all || 0, cameras: q.cameras || {}, names: q.names || {} };
+        } catch (e) {
+            return JSON.parse(JSON.stringify(memory));
+        }
+    }
+
+    function saveQuiet(q) {
+        const now = Date.now();
+        Object.keys(q.cameras).forEach(id => {
+            if (q.cameras[id] <= now) { delete q.cameras[id]; delete q.names[id]; }
+        });
+        try { localStorage.setItem(QUIET, JSON.stringify(q)); } catch (e) { /* storage blocked */ }
+        memory = q;
+    }
+
+    function isQuiet(alert) {
+        if (alert.kind === 'Ring') { return false; }
+        const q = quiet();
+        const now = Date.now();
+        return q.all > now || (q.cameras[alert.cameraId] || 0) > now;
+    }
+
     const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 
     function api() {
@@ -48,18 +80,40 @@
                 .text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
                 .camera { opacity: .7; }
                 button { all: unset; cursor: pointer; padding: 2px 8px; font-size: 20px; line-height: 1; }
+                .actions { display: flex; flex-wrap: wrap; gap: 6px 14px; padding: 0 12px 10px; font-size: 13px; }
+                .group { display: flex; align-items: center; gap: 6px; }
+                .group span { opacity: .7; }
+                .actions button { font-size: 13px; padding: 3px 9px; border-radius: 6px; background: rgba(255,255,255,.16); }
+                .actions button:hover { background: rgba(255,255,255,.3); }
                 @keyframes in { from { opacity: 0; transform: scale(.94); } }
                 @media (prefers-reduced-motion: reduce) { .box { animation: none; } }
                 </style>
                 <div class="box" role="status"><div class="view"><img alt="" hidden><video muted autoplay playsinline hidden></video></div>
                 <div class="bar"><div class="text"><span class="title"></span> <span class="camera"></span></div>
-                <button type="button" tabindex="-1" aria-label="Close">&times;</button></div></div>`;
+                <button type="button" tabindex="-1" aria-label="Close">&times;</button></div>
+                <div class="actions"><div class="group"><span>Snooze camera</span>
+                <button type="button" tabindex="-1" data-camera="15">15 min</button><button type="button" tabindex="-1" data-camera="60">1 hr</button></div>
+                <div class="group"><span>Pause all</span>
+                <button type="button" tabindex="-1" data-all="60">1 hr</button><button type="button" tabindex="-1" data-all="240">4 hr</button></div></div></div>`;
             this.img = root.querySelector('img');
             this.video = root.querySelector('video');
             this.video.muted = true;
             this.title = root.querySelector('.title');
             this.camera = root.querySelector('.camera');
-            root.querySelector('button').addEventListener('click', () => this.close());
+            root.querySelector('button[aria-label=Close]').addEventListener('click', () => this.close());
+            root.querySelectorAll('[data-camera]').forEach(b => b.addEventListener('click', () => {
+                const q = quiet();
+                q.cameras[this.cameraId] = Date.now() + Number(b.dataset.camera) * 60000;
+                q.names[this.cameraId] = this.camera.textContent;
+                saveQuiet(q);
+                this.close();
+            }));
+            root.querySelectorAll('[data-all]').forEach(b => b.addEventListener('click', () => {
+                const q = quiet();
+                q.all = Date.now() + Number(b.dataset.all) * 60000;
+                saveQuiet(q);
+                this.close();
+            }));
             this.attach = () => {
                 const full = document.fullscreenElement;
                 const overVideo = canPopover && full && cannotHold.test(full.tagName);
@@ -170,6 +224,7 @@
     }
 
     function show(alert) {
+        if (isQuiet(alert)) { return; }
         // A ring on the camera already showing keeps the video running and updates the label.
         if (popup && popup.cameraId === alert.cameraId) { popup.update(alert); return; }
         if (popup) { popup.close(); }

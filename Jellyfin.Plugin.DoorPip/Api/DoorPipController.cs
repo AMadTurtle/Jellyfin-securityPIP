@@ -31,6 +31,10 @@ public sealed class AlertDto
     [JsonPropertyName("title")]
     public string Title { get; set; } = string.Empty;
 
+    /// <summary>Gets or sets the trigger, such as Ring. A browser lets rings through while popups are snoozed.</summary>
+    [JsonPropertyName("kind")]
+    public string Kind { get; set; } = string.Empty;
+
     [JsonPropertyName("secondsLeft")]
     public double SecondsLeft { get; set; }
 
@@ -143,6 +147,7 @@ public class DoorPipController : ControllerBase
             CameraId = alert.CameraId,
             CameraName = alert.CameraName,
             Title = alert.Title,
+            Kind = alert.Kind.ToString(),
             SecondsLeft = Math.Max(0, (alert.Expires - DateTimeOffset.UtcNow).TotalSeconds),
             Corner = Math.Clamp(config.Corner, 0, 3),
             WidthPercent = Math.Clamp(config.WidthPercent, 10, 60),
