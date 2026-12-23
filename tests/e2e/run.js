@@ -93,6 +93,10 @@ const until = async (test, ms) => { const end = Date.now() + ms; let v; while (D
   check(/^Vehicle on Front Door/.test(st.recentEvents[0]) && st.recentEvents.some(e => /Back Yard/.test(e) && /ticked/.test(e)),
     "a newer event on one camera doesn't hide another camera's outcome", st.recentEvents);
 
+  // Third-party cameras only send plain motion, exactly like the log from a real ONVIF camera.
+  await fire('motion'); await sleep(2500);
+  s = await state(); check(s.title === 'Motion detected' && s.camera === 'Front Door', 'plain motion makes a popup when Any motion is on', s.title);
+
   await fetch(fake + '/rename?name=Porch');
   await call('/DoorPip/cameras');
   const config = await call(pluginConfig);

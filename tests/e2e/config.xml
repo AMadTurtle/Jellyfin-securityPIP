@@ -6,6 +6,7 @@
     <string>cam1</string>
   </CameraIds>
   <TriggerVehicle>true</TriggerVehicle>
+  <TriggerMotion>true</TriggerMotion>
   <CooldownSeconds>0</CooldownSeconds>
   <TvAddresses>
     <string>http://localhost</string>

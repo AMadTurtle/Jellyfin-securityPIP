@@ -42,6 +42,16 @@ public class LogicTests
     }
 
     [Fact]
+    public void MotionTriggersOnce()
+    {
+        var tracker = new ProtectEventTracker();
+        var trigger = Assert.Single(tracker.Process(Message("add", "\"id\":\"m1\",\"type\":\"motion\",\"device\":\"cam\",\"start\":1")));
+        Assert.Equal(new CameraTrigger("cam", TriggerKind.Motion), trigger);
+        Assert.Empty(tracker.Process(Message("update", "\"id\":\"m1\",\"type\":\"motion\",\"device\":\"cam\",\"start\":1,\"end\":7")));
+        Assert.Empty(tracker.Process(Message("update", "\"id\":\"m1\",\"type\":\"motion\",\"device\":\"cam\",\"start\":1,\"end\":7")));
+    }
+
+    [Fact]
     public void EventThatEndedBeforeWeConnectedIsIgnored()
         => Assert.Empty(new ProtectEventTracker().Process(
             Message("update", "\"id\":\"old\",\"type\":\"ring\",\"device\":\"cam\",\"end\":5")));

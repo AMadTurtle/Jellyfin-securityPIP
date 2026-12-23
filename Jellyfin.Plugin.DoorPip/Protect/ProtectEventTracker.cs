@@ -58,6 +58,12 @@ public sealed class ProtectEventTracker
             known.Pending.Add(TriggerKind.Ring);
         }
 
+        // Plain motion is all that third-party (ONVIF) cameras report without an AI Port.
+        if (string.Equals(known.Type, "motion", StringComparison.OrdinalIgnoreCase))
+        {
+            known.Pending.Add(TriggerKind.Motion);
+        }
+
         if (item.TryGetProperty("smartDetectTypes", out var types) && types.ValueKind == JsonValueKind.Array)
         {
             foreach (var type in types.EnumerateArray())

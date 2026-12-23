@@ -18,7 +18,8 @@ public sealed record Alert(string Id, string CameraId, string CameraName, Trigge
         TriggerKind.Person => "Person detected",
         TriggerKind.Package => "Package detected",
         TriggerKind.Vehicle => "Vehicle detected",
-        _ => "Animal detected"
+        TriggerKind.Animal => "Animal detected",
+        _ => "Motion detected"
     };
 }
 
@@ -200,6 +201,7 @@ public sealed class AlertService : IDisposable
         TriggerKind.Package => config.TriggerPackage,
         TriggerKind.Vehicle => config.TriggerVehicle,
         TriggerKind.Animal => config.TriggerAnimal,
+        TriggerKind.Motion => config.TriggerMotion,
         _ => false
     };
 

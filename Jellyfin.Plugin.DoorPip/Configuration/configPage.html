@@ -26,6 +26,8 @@
       <label class="checkboxContainer"><input is="emby-checkbox" type="checkbox" id="TriggerPackage"><span>Packages</span></label>
       <label class="checkboxContainer"><input is="emby-checkbox" type="checkbox" id="TriggerVehicle"><span>Vehicles</span></label>
       <label class="checkboxContainer"><input is="emby-checkbox" type="checkbox" id="TriggerAnimal"><span>Animals</span></label>
+      <label class="checkboxContainer"><input is="emby-checkbox" type="checkbox" id="TriggerMotion"><span>Any motion</span></label>
+      <div class="fieldDescription">For cameras that only report motion, such as third-party cameras without an AI Port. Expect more popups from wind, shadows and headlights, so tick only your door camera and consider a longer wait between detections.</div>
 
       <h2>Popup</h2>
       <div class="selectContainer"><select is="emby-select" id="Corner" label="Corner">
@@ -63,7 +65,7 @@
     const $ = s => page.querySelector(s);
     const texts = ['ProtectHost', 'ProtectApiKey', 'Go2RtcUrl', 'StreamQuality'];
     const numbers = ['Corner', 'WidthPercent', 'DurationSeconds', 'CooldownSeconds'];
-    const checks = ['AllowSelfSigned', 'TriggerRing', 'TriggerPerson', 'TriggerPackage', 'TriggerVehicle', 'TriggerAnimal', 'EnableWeb', 'DebugLogging'];
+    const checks = ['AllowSelfSigned', 'TriggerRing', 'TriggerPerson', 'TriggerPackage', 'TriggerVehicle', 'TriggerAnimal', 'TriggerMotion', 'EnableWeb', 'DebugLogging'];
     let config = null, camerasLoaded = false, usersLoaded = false, timer = null;
 
     function call(path, method) {

@@ -6,7 +6,8 @@ public enum TriggerKind
     Person,
     Package,
     Vehicle,
-    Animal
+    Animal,
+    Motion
 }
 
 public sealed record CameraTrigger(string CameraId, TriggerKind Kind);

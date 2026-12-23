@@ -32,6 +32,9 @@ public class PluginConfiguration : BasePluginConfiguration
 
     public bool TriggerAnimal { get; set; }
 
+    /// <summary>Gets or sets a value indicating whether any motion raises a popup, for cameras without smart detection.</summary>
+    public bool TriggerMotion { get; set; }
+
     /// <summary>Gets or sets the corner, numbered as PiPup does: 0 top right, 1 top left, 2 bottom right, 3 bottom left.</summary>
     public int Corner { get; set; }
 

@@ -11,8 +11,8 @@ const unifi = https.createServer({ key: fs.readFileSync('key.pem'), cert: fs.rea
   if (u.pathname === '/fire') {
     const type = u.searchParams.get('type');
     const item = { id: 'e' + Date.now() + Math.random().toString(16).slice(2, 6), modelKey: 'event', start: Date.now(),
-      type: type === 'ring' ? 'ring' : 'smartDetectZone', device: u.searchParams.get('camera') || 'cam1' };
-    if (type !== 'ring') { item.smartDetectTypes = [type]; }
+      type: type === 'ring' || type === 'motion' ? type : 'smartDetectZone', device: u.searchParams.get('camera') || 'cam1' };
+    if (type !== 'ring' && type !== 'motion') { item.smartDetectTypes = [type]; }
     wss.clients.forEach(c => c.send(JSON.stringify({ type: 'add', item })));
     return s.end('sent to ' + wss.clients.size);
   }

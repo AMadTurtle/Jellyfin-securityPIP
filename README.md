@@ -27,6 +27,12 @@ If an event doesn't make a popup, the settings page shows why in its list of eac
 a camera that isn't ticked, a detection type that is off, or the cooldown. With debug logging on, the Jellyfin log says
 so too.
 
+### Third-party cameras
+
+Protect only reports plain motion for third-party (ONVIF) cameras unless they go through an AI Port. Tick **Any motion**
+in DoorPip's settings for those cameras. It also catches wind, shadows and headlights, so tick only the cameras you need
+and lengthen the wait between detections if popups come too often.
+
 ### Live video
 
 Without go2rtc you get still pictures, refreshed every second in a browser and sent once to a TV.
