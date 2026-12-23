@@ -45,6 +45,9 @@ jobs:
           ffmpeg -loglevel error -f lavfi -i mandelbrot=size=640x360:rate=24 -f lavfi -i sine -t 90 -c:v libx264 -preset ultrafast -pix_fmt yuv420p -c:a aac "media/Test Movie (2020)/Test Movie (2020).mp4"
           cp ../../out/Jellyfin.Plugin.DoorPip.dll "config/plugins/DoorPip_$VERSION/"
           cp config.xml config/plugins/configurations/Jellyfin.Plugin.DoorPip.xml
+          # Jellyfin also serves HTTPS itself on 8920, as a home server without a reverse proxy does.
+          openssl pkcs12 -export -out config/jellyfin.pfx -inkey key.pem -in cert.pem -passout pass:
+          cp network.xml config/network.xml
           node fakes.js > shots/fakes.log 2>&1 &
           docker run -d --name jf --network host -v "$PWD/config:/config" -v "$PWD/media:/media" jellyfin/jellyfin:12.4
       - name: Test on the real Jellyfin

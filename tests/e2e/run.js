@@ -2,7 +2,8 @@
 const { chromium } = require('playwright');
 const { execSync } = require('child_process');
 process.env.NODE_TLS_REJECT_UNAUTHORIZED = '0';
-const base = 'http://localhost:8096', fake = 'https://localhost:7443';
+// Setup calls use HTTP. The viewer uses Jellyfin's own HTTPS, with its self-signed certificate.
+const base = 'http://localhost:8096', web = 'https://localhost:8920', fake = 'https://localhost:7443';
 const pluginConfig = '/Plugins/7c0d3f5e-2b5a-4b0e-9a61-5d4e8f1c9b27/Configuration';
 const ident = 'MediaBrowser Client="e2e", Device="ci", DeviceId="ci1", Version="1"';
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -27,9 +28,10 @@ const until = async (test, ms) => { const end = Date.now() + ms; let v; while (D
   token = login.AccessToken;
   console.log('plugins', (await call('/Plugins')).map(p => p.Name + ' ' + p.Version + ' ' + p.Status).join(', '));
   check((await until(async () => (await call('/DoorPip/status')).state === 'Connected', 20000)), 'connected to the console');
-  for (const path of ['/web/', '/web/index.html']) {
-    const t = await (await fetch(base + path, { headers: { 'Accept-Encoding': 'gzip, br' } })).text();
-    check(t.includes('DoorPip/client.js'), 'script added to ' + path);
+  for (const url of [base + '/web/', base + '/web/index.html', web + '/web/']) {
+    let t = '';
+    try { t = await (await fetch(url, { headers: { 'Accept-Encoding': 'gzip, br' } })).text(); } catch (e) { t = String(e); }
+    check(t.includes('DoorPip/client.js'), 'script added to ' + url);
   }
   await call('/Library/VirtualFolders?name=Movies&collectionType=movies&paths=%2Fmedia&refreshLibrary=true', 'POST', { LibraryOptions: {} });
   // A runner can be slow to index the test movie, so wait up to three minutes and ask for a rescan along the way.
@@ -42,7 +44,7 @@ const until = async (test, ms) => { const end = Date.now() + ms; let v; while (D
   if (!item) { console.log('library', JSON.stringify(await call('/Library/VirtualFolders')).slice(0, 400)); }
 
   const br = await chromium.launch({ channel: 'chrome', args: ['--autoplay-policy=no-user-gesture-required'] });
-  const p = await br.newPage({ viewport: { width: 1280, height: 720 } });
+  const p = await br.newPage({ viewport: { width: 1280, height: 720 }, ignoreHTTPSErrors: true });
   p.on('pageerror', e => console.log('pageerror', e.message));
   const state = () => p.evaluate(() => {
     const h = [...document.querySelectorAll('div')].find(d => d.shadowRoot && d.shadowRoot.querySelector('.box'));
@@ -52,7 +54,8 @@ const until = async (test, ms) => { const end = Date.now() + ms; let v; while (D
       inside: h && (!document.fullscreenElement || document.fullscreenElement.contains(h) || h.matches(':popover-open')),
       fs: document.fullscreenElement && document.fullscreenElement.tagName, time: v && v.currentTime };
   });
-  await p.goto(base + '/web/'); await sleep(6000);
+  await p.goto(web + '/web/'); await sleep(6000);
+  console.log('viewer page', JSON.stringify(await p.evaluate(() => ({ url: location.origin, protocol: performance.getEntriesByType('navigation')[0].nextHopProtocol, script: !!window.__doorPip }))));
   if (await p.locator('#txtManualName').count()) {
     if (!await p.locator('#txtManualName').isVisible()) { await p.locator('.btnManual').click().catch(() => {}); await sleep(1000); }
     await p.locator('#txtManualName').fill('admin'); await p.locator('#txtManualPassword').fill('pw12345');
@@ -86,7 +89,7 @@ const until = async (test, ms) => { const end = Date.now() + ms; let v; while (D
   s = await state(); check(s.title === 'Doorbell' && s.camera === 'Porch', 'webhook ring shows the renamed camera', s);
 
   if (item) {
-    await p.goto(base + '/web/#/details?id=' + item.Id + '&serverId=' + login.User.ServerId); await sleep(5000);
+    await p.goto(web + '/web/#/details?id=' + item.Id + '&serverId=' + login.User.ServerId); await sleep(5000);
     await p.locator('.btnPlay:visible').first().click().catch(e => console.log('play', e.message)); await sleep(7000);
     await fire('person'); await sleep(3000);
     s = await state(); check(s.time > 0 && s.popup && s.inside, 'popup over the playing movie', s);
