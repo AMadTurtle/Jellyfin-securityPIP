@@ -8,6 +8,8 @@
     const canPopover = typeof HTMLElement.prototype.showPopover === 'function';
     const cannotHold = /^(VIDEO|AUDIO|IMG|IFRAME|CANVAS|OBJECT|EMBED)$/;
 
+    const ACCENTS = { Ring: '#f5b301', Person: '#4aa8ff', Package: '#2dd4bf', Vehicle: '#a78bfa', Animal: '#4ade80', Motion: '#8b93a7' };
+
     let lastId = '';
     let popup = null;
 
@@ -71,26 +73,48 @@
             // A shadow root keeps Jellyfin's styles out, and keeps its player from finding our <video>.
             const root = this.host.attachShadow({ mode: 'open' });
             root.innerHTML = `<style>
-                .box { pointer-events: auto; overflow: hidden; border-radius: 12px; background: #000; color: #fff;
-                       box-shadow: 0 8px 32px rgba(0,0,0,.6); font: 500 15px/1.3 system-ui, sans-serif; animation: in .25s ease-out; }
-                .view { position: relative; aspect-ratio: 16/9; }
+                .box { --accent: #8b93a7; position: relative; pointer-events: auto; overflow: hidden; border-radius: 16px;
+                       background: #0f1115; color: #f4f5f7; font: 500 14px/1.35 system-ui, -apple-system, "Segoe UI", sans-serif;
+                       border: 1px solid rgba(255,255,255,.10);
+                       box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 35%, transparent), 0 1px 2px rgba(0,0,0,.45),
+                                   0 12px 28px rgba(0,0,0,.45), 0 32px 72px rgba(0,0,0,.40);
+                       animation: in .32s cubic-bezier(.2,.8,.2,1); transition: opacity .18s ease, transform .18s ease; }
+                .box.leaving { opacity: 0; transform: translateY(-6px) scale(.98); }
+                .box::before { content: ""; position: absolute; inset: 0 0 auto; height: 3px; z-index: 2;
+                               background: linear-gradient(90deg, var(--accent), color-mix(in srgb, var(--accent) 30%, transparent)); }
+                .view { position: relative; aspect-ratio: 16/9; background: #05060a; }
+                .view::after { content: ""; position: absolute; inset: 0; pointer-events: none;
+                               background: linear-gradient(180deg, rgba(0,0,0,.45) 0%, transparent 28%, transparent 78%, rgba(0,0,0,.25) 100%); }
                 img, video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
-                [hidden] { display: none; }
-                .bar { display: flex; align-items: center; gap: 8px; padding: 8px 12px; }
-                .text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-                .camera { opacity: .7; }
-                button { all: unset; cursor: pointer; padding: 2px 8px; font-size: 20px; line-height: 1; }
-                .actions { display: flex; flex-wrap: wrap; gap: 6px 14px; padding: 0 12px 10px; font-size: 13px; }
-                .group { display: flex; align-items: center; gap: 6px; }
-                .group span { opacity: .7; }
-                .actions button { font-size: 13px; padding: 3px 9px; border-radius: 6px; background: rgba(255,255,255,.16); }
-                .actions button:hover { background: rgba(255,255,255,.3); }
-                @keyframes in { from { opacity: 0; transform: scale(.94); } }
-                @media (prefers-reduced-motion: reduce) { .box { animation: none; } }
+                [hidden] { display: none !important; }
+                .badge { position: absolute; top: 12px; left: 12px; z-index: 1; display: inline-flex; align-items: center; gap: 8px;
+                         padding: 5px 11px 5px 9px; border-radius: 999px; background: rgba(15,17,21,.62);
+                         backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+                         border: 1px solid rgba(255,255,255,.12); font-weight: 600; font-size: 13px; letter-spacing: .01em; }
+                .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--accent);
+                       box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 70%, transparent); animation: pulse 1.6s ease-out infinite; }
+                .bar { display: flex; align-items: center; gap: 10px; padding: 11px 12px 9px 14px; }
+                .text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+                .camera { font-weight: 600; font-size: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+                .when { font-size: 12px; color: rgba(244,245,247,.55); }
+                button { all: unset; cursor: pointer; }
+                .close { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; font-size: 18px; line-height: 1;
+                         color: rgba(244,245,247,.75); background: rgba(255,255,255,.06); transition: background .15s, color .15s; }
+                .close:hover { background: rgba(255,255,255,.16); color: #fff; }
+                .actions { display: flex; flex-wrap: wrap; gap: 6px 14px; padding: 0 12px 12px 14px; font-size: 12px; }
+                .group { display: flex; align-items: center; gap: 4px; }
+                .group span { color: rgba(244,245,247,.55); margin-right: 4px; }
+                .actions button { padding: 4px 10px; border-radius: 8px; background: rgba(255,255,255,.07);
+                                  border: 1px solid rgba(255,255,255,.08); transition: background .15s, border-color .15s; }
+                .actions button:hover { background: rgba(255,255,255,.15); border-color: rgba(255,255,255,.18); }
+                @keyframes in { from { opacity: 0; transform: translateY(-10px) scale(.97); } }
+                @keyframes pulse { 70% { box-shadow: 0 0 0 7px transparent; } 100% { box-shadow: 0 0 0 0 transparent; } }
+                @media (prefers-reduced-motion: reduce) { .box, .dot { animation: none; } .box { transition: none; } }
                 </style>
-                <div class="box" role="status"><div class="view"><img alt="" hidden><video muted autoplay playsinline hidden></video></div>
-                <div class="bar"><div class="text"><span class="title"></span> <span class="camera"></span></div>
-                <button type="button" tabindex="-1" aria-label="Close">&times;</button></div>
+                <div class="box" role="status"><div class="view"><img alt="" hidden><video muted autoplay playsinline hidden></video>
+                <div class="badge"><span class="dot"></span><span class="title"></span></div></div>
+                <div class="bar"><div class="text"><span class="camera"></span><span class="when">Just now</span></div>
+                <button type="button" class="close" tabindex="-1" aria-label="Close">&times;</button></div>
                 <div class="actions"><div class="group"><span>Snooze camera</span>
                 <button type="button" tabindex="-1" data-camera="15">15 min</button><button type="button" tabindex="-1" data-camera="60">1 hr</button></div>
                 <div class="group"><span>Pause all</span>
@@ -100,6 +124,7 @@
             this.video.muted = true;
             this.title = root.querySelector('.title');
             this.camera = root.querySelector('.camera');
+            this.box = root.querySelector('.box');
             root.querySelector('button[aria-label=Close]').addEventListener('click', () => this.close());
             root.querySelectorAll('[data-camera]').forEach(b => b.addEventListener('click', () => {
                 const q = quiet();
@@ -149,6 +174,8 @@
             this.id = alert.id;
             this.title.textContent = alert.title;
             this.camera.textContent = alert.cameraName;
+            // Each kind of event has its own colour: the badge dot, the stripe along the top and the edge glow.
+            this.box.style.setProperty('--accent', ACCENTS[alert.kind] || ACCENTS.Motion);
             const top = alert.corner < 2;
             const right = alert.corner % 2 === 0;
             const style = this.host.style;
@@ -217,9 +244,14 @@
             clearTimeout(this.timer);
             document.removeEventListener('fullscreenchange', this.attach);
             this.stopVideo();
-            if (this.img.src) { URL.revokeObjectURL(this.img.src); }
-            this.host.remove();
             if (popup === this) { popup = null; }
+            // Fade out, then remove. The fade is skipped where motion is reduced.
+            const reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+            this.box.classList.add('leaving');
+            setTimeout(() => {
+                if (this.img.src) { URL.revokeObjectURL(this.img.src); }
+                this.host.remove();
+            }, reduce ? 0 : 180);
         }
     }
 
